@@ -89,10 +89,28 @@ def section_bip() -> None:
         check("403 na pierwszej stronie rzuca wyjątek", "403" in str(e), e)
 
 
+def section_apify() -> None:
+    print("\n4️⃣  Facebook (Apify): prywatny profil ≠ cichy profil (30.11.2026)")
+    from src.scrapers.apify_facebook import dataset_error
+    quiet = [{"inputUrl": "https://www.facebook.com/rybno/", "error": "no_items",
+              "errorDescription": "Empty or private data for provided input"}]
+    private = [{"url": "https://www.facebook.com/profile.php?id=1", "error": "not_available",
+                "errorDescription": "This content isn't available because the owner only shared it"}]
+    posts = [{"postId": "1", "text": "Dzień dobry"}]
+    check("`no_items` (cisza w oknie) to sukces", dataset_error(quiet) is None)
+    check("pusty dataset to sukces", dataset_error([]) is None)
+    err = dataset_error(private)
+    check("`not_available` (profil prywatny) to błąd źródła", err and "not_available" in err, err)
+    check("nieznany znacznik to błąd źródła", dataset_error([{"error": "blocked"}]) is not None)
+    check("posty obok znacznika — sukces", dataset_error(posts + private) is None)
+    check("dataset nie-lista — bez orzeczenia", dataset_error({"posts": []}) is None)
+
+
 if __name__ == "__main__":
     section_transitions()
     section_rss()
     section_bip()
+    section_apify()
     failed = results.count(False)
     print(f"\n{'✅' if not failed else '❌'} {len(results) - failed}/{len(results)} sprawdzeń")
     sys.exit(1 if failed else 0)

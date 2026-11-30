@@ -58,6 +58,31 @@ def make_social_snippet(text: str, source_url: str) -> str:
     return f"{text}\n\nPełna treść u źródła: {source_url}"
 
 
+# Apify oddaje ZNACZNIK zamiast posta, gdy nic nie pobrał (pomiar 30.11.2026):
+#   `no_items`      — profil nic nie opublikował w oknie `onlyPostsNewerThan`: poprawna cisza,
+#   `not_available` — właściciel pokazuje posty tylko znajomym / zmienił widoczność.
+# Do 30.11 każdy znacznik szedł jako „post bez ID” → pusty wynik → `last_success_at`.
+# Profil „Sołtys Żabiny” był prywatny od dnia dodania (16.09) i przez 2,5 miesiąca
+# nie dał ani jednego wpisu bez żadnego alarmu. Każdy znacznik spoza `QUIET_MARKERS`
+# to błąd źródła: `fetch` rzuca, `source_health` wysyła alarm przy zmianie stanu.
+QUIET_MARKERS = {"no_items"}
+
+
+def dataset_error(items) -> Optional[str]:
+    """Opis błędu, gdy dataset to WYŁĄCZNIE znaczniki, a któryś nie oznacza ciszy."""
+    if not isinstance(items, list):
+        return None
+    dicts = [i for i in items if isinstance(i, dict)]
+    if any(not i.get("error") for i in dicts):
+        return None  # są prawdziwe posty — znacznik obok nich nic nie znaczy
+    bad = [i for i in dicts if i.get("error") and i.get("error") not in QUIET_MARKERS]
+    if not bad:
+        return None
+    first = bad[0]
+    desc = (first.get("errorDescription") or "").strip()[:160]
+    return f"Apify: {first.get('error')} — {desc}" if desc else f"Apify: {first.get('error')}"
+
+
 class ApifyFacebookScraper(BaseScraper):
     """
     Scraper dla postów z Facebooka wykorzystujący Apify API.
@@ -212,10 +237,15 @@ class ApifyFacebookScraper(BaseScraper):
                 dataset_url = f"https://api.apify.com/v2/actor-runs/{run_id}/dataset/items"
                 dataset_response = await client.get(dataset_url, params=params)
                 dataset_response.raise_for_status()
+                items = dataset_response.json()
+
+                err = dataset_error(items)
+                if err:
+                    raise RuntimeError(f"{err} ({self.facebook_page_url})")
 
                 # Zwróć JSON jako string (parse() oczekuje str)
                 import json
-                return json.dumps(dataset_response.json())
+                return json.dumps(items)
 
         except Exception as e:
             self.logger.error(f"Apify API error: {e}")
@@ -256,6 +286,10 @@ class ApifyFacebookScraper(BaseScraper):
             for post in posts:
                 try:
                     # Post ID - unique identifier
+                    if post.get('error'):
+                        # znacznik Apify (patrz `dataset_error`), nie post
+                        self.logger.info(f"Apify: {post.get('error')} — brak postów w oknie")
+                        continue
                     post_id = post.get('postId') or post.get('id')
                     if not post_id:
                         self.logger.warning("Post bez ID, pomijam")
