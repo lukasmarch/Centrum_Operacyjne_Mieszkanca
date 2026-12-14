@@ -166,6 +166,7 @@ gdy `migrate --check` na nowym obrazie widzi niewykonaną migrację schematu —
 18:00 → Wieczorne przypomnienia push (Premium: wywóz JUTRO, mróz tej nocy)
 7:00  → Daily Summary
 Co 15 min → Alerty push o awariach (prąd, woda, pożar, wypadek)
+Co 30 min (:07/:37) → Ostrzeżenia meteo IMGW (API, powiat 2803)
 Co 1h → Weather Update
 Co 4h → Air Quality (Airly)
 9/12/15/18/21:05 → Energa (wyłączenia prądu)
@@ -1429,6 +1430,22 @@ systemowo, dla KAŻDEGO wpisu z terminem: `ENDED_EVENT_GRACE_H = 24` (z 3.09) je
 - Reguła w SQL `publishable_conditions` → feed, briefing, newsletter, push i agenci naraz.
   ⚠️ `coalesce(category, '')` — porównanie z NULL odebrałoby karencję każdemu nieocenionemu wpisowi
 - Test: `python -m scripts.test_announcement_grace` (`db-tests` w CI, 7 sprawdzeń, transakcja wycofywana)
+
+## Ostrzeżenia IMGW wprost z API (2026-12-14)
+**Do 14.12 ostrzeżenie meteo istniało dla serwisu tylko, gdy ktoś je przepisał** (gmina, Syla, radio) — a termin
+`weather_alert` wyczytywał z tekstu posta. Teraz źródło „IMGW - ostrzeżenia meteo” (`scrapers/imgw_warnings.py`):
+`danepubliczne.imgw.pl/api/data/warningsmeteo` (JSON, bez klucza), filtr po kodzie powiatu **2803** (`teryt`),
+termin wprost do `event_at`/`event_until`. Dalej pracuje istniejąca ścieżka `weather_alert` (przypięcie i wygaszanie
+w feedzie, briefing, tryb sztormowy, agenci). Job `imgw_update` co 30 min.
+- **Przedłużenie** („nadal prognozuje się…”) IMGW wydaje pod NOWYM id → to samo zjawisko zaczynające się przed końcem
+  (+1 h) poprzedniego nadpisuje jego wiersz (`external_id` = `imgw:2803:<zjawisko>:<id pierwszego>`)
+- **Odwołanie**: wpis obowiązujący, a nieobecny w UDANEJ odpowiedzi → `event_until = now`. Błąd API rzuca przed zapisem
+- ⚠️ `article_job` ma dla IMGW własną gałąź BEZ `filter_recent_articles` — upał ogłoszony 3 dni temu wciąż obowiązuje,
+  a wycięty filtrem wpis zostałby uznany za odwołany
+- ⚠️ **Push NIE obejmuje pogody** (`alert_policy._INCIDENTS`: prąd, woda, gaz, pożar, wypadek) — osobna decyzja
+- `weather_alert._PHENOMENA` dostał „roztopy” i „szadź” (nazwy z katalogu IMGW)
+- Źródło = migracja DANYCH `add_imgw_source` — **KOD PRZED DANYMI** (wiersz bez kodu = „no scraper” o 6:00)
+- Test: `python -m scripts.test_imgw_warnings [--live]` (CI)
 
 ## TODO (Kolejne priorytety)
 - [x] ~~Usunąć `idx_event_unique`~~ ✅ 3.09 `drop_event_text_unique` (prod). Był reliktem

@@ -15,6 +15,7 @@ from src.scheduler.weather_job import run_weather_job
 from src.scheduler.article_job import (
     run_article_job,
     run_energa_job,
+    run_imgw_job,
     run_midday_article_job,
     run_storm_watch_job,
 )
@@ -348,6 +349,17 @@ def start_scheduler():
         trigger=IntervalTrigger(minutes=30),
         id='storm_watch',
         name='Wartownik sztormowy (FB poza rozkładem przy awariach)',
+        replace_existing=True
+    )
+
+    # Ostrzeżenia meteo wprost z API IMGW (od 14.12.2026). Wcześniej docierały
+    # tylko przepisane przez gminę lub profile FB — `scrapers/imgw_warnings.py`.
+    # Minuta 7 i 37: poza :00/:30, kiedy chodzą pogoda, ruch i wartownik.
+    scheduler.add_job(
+        func=run_imgw_job,
+        trigger=CronTrigger(minute='7,37'),
+        id='imgw_update',
+        name='Ostrzeżenia meteo IMGW (API, co 30 min)',
         replace_existing=True
     )
 

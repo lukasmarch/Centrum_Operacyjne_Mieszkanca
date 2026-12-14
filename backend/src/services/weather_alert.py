@@ -40,6 +40,9 @@ _PHENOMENA = (
     r"intensywn\w*\s+opad\w*", r"ulew\w*", r"nawalnic\w*",
     r"zawiej\w*", r"zamiec\w*", r"sniezyc\w*", r"opad\w*\s+sniegu",
     r"gest\w*\s+mgl\w*", r"mgl\w*\s+intensywn\w*",
+    # Nazwy zjawisk z API IMGW (`nazwa_zdarzenia`), których lista wyżej nie
+    # obejmowała — od 14.12.2026 ostrzeżenia przychodzą też wprost z IMGW.
+    r"roztop\w*", r"szadz\w*",
 )
 _PHENOMENA_RE = re.compile("|".join(_PHENOMENA))
 

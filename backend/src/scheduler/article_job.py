@@ -13,6 +13,7 @@ from src.database.schema import Source
 from src.scrapers.registry import get_scraper, list_scrapers
 from src.scrapers.rss_scraper import RSSFeedScraper
 from src.scrapers.bip_rybno import BipRybnoScraper
+from src.scrapers.imgw_warnings import ImgwWarningsScraper
 from src.utils.logger import setup_logger
 from src.services import source_health
 from src.services.admin_telegram import send_admin_telegram
@@ -195,6 +196,14 @@ async def update_articles_job(
                     # BIP scrapers use scrape_bip() for multi-page + PDF extraction
                     if isinstance(scraper, BipRybnoScraper):
                         saved_ids = await scraper.scrape_bip(session)
+                    # IMGW: o świeżości decyduje TERMIN ostrzeżenia, nie data
+                    # publikacji — upał ogłoszony trzy dni temu wciąż obowiązuje.
+                    # Filtr wieku po publikacji wyciąłby go, a `save_to_db`
+                    # uznałby nieobecny wpis za odwołany. Wygasłe odrzuca parser.
+                    elif isinstance(scraper, ImgwWarningsScraper):
+                        payload = await scraper.fetch(scrape_url)
+                        articles = await scraper.parse(payload, scrape_url)
+                        saved_ids = await scraper.save_to_db(articles, session)
                     # RSS scrapers use feedparser, not HTML parsing
                     elif isinstance(scraper, RSSFeedScraper):
                         articles = await scraper.scrape_feed(scrape_url)
@@ -385,6 +394,16 @@ def run_energa_job():
     """Scrapuje tylko źródła Energa (wyłączenia prądu) — częściej niż główny pipeline,
     bo komunikaty o awariach pojawiają się w ciągu dnia i tracą wartość po fakcie."""
     asyncio.run(update_articles_job(source_prefix="Energa"))
+
+
+IMGW_SOURCE = "IMGW - ostrzeżenia meteo"
+
+
+def run_imgw_job():
+    """Ostrzeżenia meteo IMGW dla powiatu — co pół godziny. Jedno żądanie do
+    publicznego API (JSON), bez modelu; ostrzeżenie żyje kilka–kilkanaście
+    godzin, więc rozkład 6:00/13:00 gubiłby większość z nich."""
+    asyncio.run(update_articles_job(source_filter=IMGW_SOURCE))
 
 
 if __name__ == "__main__":

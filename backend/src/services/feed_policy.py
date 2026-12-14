@@ -334,6 +334,7 @@ SOURCE_DISPLAY_NAMES: dict[str, str] = {
     "KPP Działdowo (RSS)": "Policja — KPP Działdowo",
     "Energa - wyłączenia bieżące (RSS)": "Energa Operator",
     "Energa - wyłączenia planowane (RSS)": "Energa Operator",
+    "IMGW - ostrzeżenia meteo": "IMGW",
 }
 
 
