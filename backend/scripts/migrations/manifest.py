@@ -89,6 +89,7 @@ MANIFEST: list[Migration] = [
     Migration("add_road_reports", SCHEMA, "2026-10-29"),
     Migration("add_polite_http_state", SCHEMA, "2026-11-12", "tabele + wyłącznik BIP startuje włączony"),
     Migration("add_imgw_source", DATA, "2026-12-14", "dopisuje źródło „IMGW - ostrzeżenia meteo” (dane; KOD PRZED DANYMI)"),
+    Migration("add_storm_alerts", SCHEMA, "2026-12-18", "zgoda z Telegrama na tryb sztormowy"),
 ]
 
 BY_NAME = {m.name: m for m in MANIFEST}

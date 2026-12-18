@@ -67,6 +67,7 @@ PUBLIC_WRITE_ROUTES = {
     ("POST", "/api/social/media"): "X-Social-Token (n8n)",
     ("POST", "/api/council/review/{token}"): "jednorazowy token akceptacji",
     ("POST", "/api/roads/review/{token}"): "jednorazowy token decyzji o utrudnieniu (Telegram)",
+    ("POST", "/api/storm/review/{token}"): "jednorazowy token zgody na tryb sztormowy (Telegram)",
     ("DELETE", "/api/push/subscribe"): "wypis po endpoincie, który zna tylko przeglądarka",
     ("POST", "/api/business/{business_id}/view"): "licznik wyświetleń wizytówki",
     ("POST", "/api/voice/transcribe"): "mikrofon bez konta — limit per IP w kodzie",

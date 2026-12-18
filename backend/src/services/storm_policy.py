@@ -16,14 +16,15 @@ Sygnał bierzemy z tego, co i tak mamy za darmo:
   awaria pojedynczego transformatora, tylko pogoda;
 - ostrzeżenia IMGW, które już dziś rozpoznaje `weather_alert`.
 
-Trzy hamulce, bo tryb sztormowy wydaje pieniądze:
+⚠️ Od 18.12.2026 sygnał tylko PYTA redakcję na Telegramie; płatny przebieg wymaga
+zgody (`services/storm_alerts.py`). Hamulce niżej obowiązują także po zgodzie:
 - ODSTĘP — minimum `MIN_GAP_H` od ostatniego pobrania profili FB. Liczony
   z `sources.last_scraped`, czyli ze stanu bazy: przeżywa restart kontenera
   i nie wymaga własnego licznika, którego deploy by wyzerował;
 - GODZINY — tylko `ACTIVE_HOURS`, bo o czwartej nad ranem nikt tego nie przeczyta,
   a Apify policzy tak samo;
-- PRÓG — `LOCAL_OUTAGE_THRESHOLD` wyłączeń NASZEJ gminy. Pojedyncze wyłączenie
-  zdarza się co tydzień i nie jest sztormem.
+- PRÓG — `LOCAL_OUTAGE_THRESHOLD` wyłączeń NASZEJ gminy to już seria: pytamy
+  ponownie, nawet jeśli pojedyncze wyłączenie redakcja wcześniej pominęła.
 
 Po pobraniu nie trzeba nic więcej: `alert_push_job` chodzi co 15 minut i czyta
 TEKST, nie kategorię (`_candidates` nie wymaga `processed`), więc świeży komunikat
@@ -107,18 +108,3 @@ def is_ongoing(
     if event_until and event_until < now:
         return False  # już po wszystkim
     return True
-
-
-def storm_reason(local_outages: int, weather_alert: bool) -> Optional[str]:
-    """
-    Powód uruchomienia trybu sztormowego albo `None`, gdy dzień jest zwyczajny.
-
-    Zwracamy TEKST, nie `bool`: ten powód trafia do logu i do maila, a przy
-    pytaniu „czemu wczoraj poszły trzy dodatkowe przebiegi Apify" odpowiedź
-    ma być w logu, nie w rekonstrukcji ze stanu bazy.
-    """
-    if local_outages >= LOCAL_OUTAGE_THRESHOLD:
-        return f"{local_outages} wyłączenia prądu w gminie w ciągu {LOOKBACK_H} h"
-    if weather_alert:
-        return "obowiązujące ostrzeżenie meteorologiczne"
-    return None

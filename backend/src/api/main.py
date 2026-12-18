@@ -153,6 +153,8 @@ from src.api.endpoints.council import router as council_router
 app.include_router(council_router)  # /api/council/*
 from src.api.endpoints.roads import router as roads_router
 app.include_router(roads_router)  # /api/roads/review — decyzja redakcji o utrudnieniu
+from src.api.endpoints.storm import router as storm_router
+app.include_router(storm_router)  # /api/storm/review — zgoda redakcji na tryb sztormowy
 
 # Role z zakresem (sołtys) i ogłoszenia sołectw — zdjęcie pisma → moderacja → artykuł
 from src.api.endpoints.roles import router as roles_router
@@ -463,7 +465,7 @@ async def force_storm_run(
     """
     Ręczne wymuszenie przebiegu sztormowego — „ściągnij Facebooka TERAZ".
 
-    Wartownik (`storm_watch`, co 30 min) sam decyduje na podstawie feedu Energi
+    Wartownik (`storm_watch`, co 10 min) pyta o zgodę na Telegramie na podstawie feedu Energi
     i ostrzeżeń IMGW. Ale 22.08.2026 pokazało, że człowiek wie o awarii wcześniej
     niż jakikolwiek automat: mieszkańcy pisali o braku wody, a żadne źródło
     maszynowe o wodzie nie mówi — Energa zna wyłącznie prąd. Ten endpoint jest

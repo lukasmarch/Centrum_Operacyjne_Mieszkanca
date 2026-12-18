@@ -316,21 +316,42 @@ STORM_SOCIAL_SOURCES = MIDDAY_SOCIAL_SOURCES + [
 
 
 async def _storm_watch():
-    """Sprawdź, czy dziś jest dzień sztormowy — i jeśli tak, dociągnij materiał."""
-    from src.services import storm_policy, weather_alert
-    from src.services.feed_policy import LOCAL_TZ, is_local_article
+    """
+    Coś się dzieje? Zapytaj redakcję na Telegramie. Zgoda jest? Dociągnij materiał.
+
+    Od 18.12.2026 żaden sygnał nie uruchamia płatnego pobrania sam — reguły
+    i powód: `services/storm_alerts.py`.
+    """
     from src.database.schema import Article
+    from src.services import storm_alerts, storm_policy
+    from src.services.feed_policy import LOCAL_TZ
 
     now = datetime.utcnow()
-    now_local = datetime.now(LOCAL_TZ)
-
-    if not storm_policy.within_active_hours(now_local):
-        return
+    if not storm_policy.within_active_hours(datetime.now(LOCAL_TZ)):
+        return  # w nocy ani nie pytamy, ani nie płacimy
 
     engine = create_async_engine(settings.DATABASE_URL, echo=False)
     async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     try:
         async with async_session() as session:
+            since = now - timedelta(hours=storm_policy.LOOKBACK_H)
+            rows = (await session.execute(
+                select(Article, Source.name)
+                .join(Source, Article.source_id == Source.id)
+                .where(Article.scraped_at >= since)
+            )).all()
+
+            ask = await storm_alerts.sync(session, storm_alerts.signals_from(rows, now), now)
+            await session.commit()  # token w bazie, zanim link trafi do czatu
+            for row in ask:
+                if storm_alerts.notify(row, now):
+                    row.notified_at = now
+                    await session.commit()
+
+            approved = await storm_alerts.active_approval(session, now)
+            if approved is None:
+                return
+
             # Hamulec odstępu liczony ze STANU BAZY, nie z licznika w pamięci —
             # przeżywa restart kontenera, a deploy nie zeruje budżetu.
             last_scraped = (await session.execute(
@@ -339,53 +360,24 @@ async def _storm_watch():
             )).scalar_one_or_none()
             if not storm_policy.enough_gap(last_scraped, now):
                 return
-
-            since = now - timedelta(hours=storm_policy.LOOKBACK_H)
-            rows = (await session.execute(
-                select(Article, Source.name)
-                .join(Source, Article.source_id == Source.id)
-                .where(Article.scraped_at >= since)
-            )).all()
-
-            # „W gminie" rozstrzyga ta sama funkcja co feed i alerty — razem
-            # z bramką obcego rejonu, żeby wyłączenie w cudzym Rybnie nie
-            # uruchamiało płatnego przebiegu.
-            outages = sum(
-                1 for article, source_name in rows
-                if (source_name or "").startswith("Energa")
-                and storm_policy.is_ongoing(article.event_at, article.event_until, now)
-                and is_local_article(source_name, article.title, article.content)
-            )
-            alert = any(
-                weather_alert.is_weather_alert(article.title, article.content)
-                and not weather_alert.expired(
-                    article.title, article.content, article.published_at,
-                    article.event_until, now,
-                )
-                for article, _ in rows
-            )
-
-        reason = storm_policy.storm_reason(outages, alert)
+            reason = approved.label
     finally:
         await engine.dispose()
 
-    if not reason:
-        return
-
-    logger.warning(f"TRYB SZTORMOWY — {reason}. Dociągam materiał poza rozkładem.")
+    logger.warning(f"TRYB SZTORMOWY (zgoda redakcji) — {reason}. Dociągam materiał poza rozkładem.")
     await update_articles_job(
-        exclude_types=["social_media"],
         include_names=STORM_SOCIAL_SOURCES,
+        exclude_types=["social_media"],
     )
     logger.warning("Tryb sztormowy: przebieg zakończony — push zobaczy nowe wpisy w ciągu 15 min")
 
 
 def run_storm_watch_job():
     """
-    Wartownik pogodowy: co pół godziny pyta, czy dzień jest zwyczajny.
+    Wartownik: co 10 minut sprawdza, czy dzień jest zwyczajny.
 
-    Sam w sobie kosztuje jedno zapytanie SQL — płacimy dopiero wtedy, gdy
-    odpowiedź brzmi „nie". Uzasadnienie i hamulce: `services/storm_policy.py`.
+    Sam w sobie kosztuje zapytanie SQL — płacimy dopiero po zgodzie z Telegrama
+    (`services/storm_alerts.py`). Hamulce: `services/storm_policy.py`.
     """
     asyncio.run(_storm_watch())
 
@@ -396,7 +388,7 @@ def run_energa_job():
     asyncio.run(update_articles_job(source_prefix="Energa"))
 
 
-IMGW_SOURCE = "IMGW - ostrzeżenia meteo"
+from src.services.storm_alerts import IMGW_SOURCE  # noqa: E402 — jedna nazwa źródła
 
 
 def run_imgw_job():

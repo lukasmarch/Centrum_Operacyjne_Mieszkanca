@@ -1447,6 +1447,20 @@ w feedzie, briefing, tryb sztormowy, agenci). Job `imgw_update` co 30 min.
 - Źródło = migracja DANYCH `add_imgw_source` — **KOD PRZED DANYMI** (wiersz bez kodu = „no scraper” o 6:00)
 - Test: `python -m scripts.test_imgw_warnings [--live]` (CI)
 
+## Tryb sztormowy wymaga zgody z Telegrama (2026-12-18)
+**14–16.12 ostrzeżenia IMGW uruchomiły same osiem płatnych przebiegów Apify (~0,82 USD) i limit 5 USD pękł 16.12**,
+sześć dni przed odnowieniem. Pierwszy przebieg poszedł 27 h przed zapowiedzianą gołoledzią, ostatni — przez mgłę.
+- `services/storm_alerts.py`: sygnał (IMGW · TRWAJĄCE wyłączenie bieżące Energi w gminie · wypadek w gminie) → wiersz
+  `storm_alerts` → JEDNO pytanie na Telegram z „Akceptuj / Pomiń”. **Bez akceptacji nie rusza żaden płatny przebieg**
+- Zgoda otwiera okno `run_from`–`run_until`: IMGW od 2 h przed zjawiskiem, najdłużej 12 h, potem pytamy znowu.
+  Hamulce `storm_policy` (odstęp 3 h, godziny 7–20) działają także po zgodzie. „Pomiń” = cisza dla tego zdarzenia;
+  wyższy stopień IMGW albo seria wyłączeń to nowe pytanie. Odwołanie przez IMGW zamyka zgodę
+- Przyciski to linki → `/api/storm/review/{token}` → POST (wzorzec dróg). Wiadomość podaje zużycie Apify
+- Wartownik chodzi co 10 min (było 30). Planowe wyłączenia Energi nie pytają. `/api/admin/storm-run` bez zmian
+- Zwykły rozkład FB to ~0,17 USD/dobę = ~5,1 USD/30 dni — **sam jest na styk limitu**; Syla (60% kosztu) zostaje
+  bez zmian, bo daje najwięcej wiadomości (decyzja Łukasza 18.12)
+- Test: `python -m scripts.test_storm_alerts [--db]` (CI: 19 bez bazy, 32 z bazą)
+
 ## TODO (Kolejne priorytety)
 - [x] ~~Usunąć `idx_event_unique`~~ ✅ 3.09 `drop_event_text_unique` (prod). Był reliktem
       sprzed dedupu semantycznego i wywracał przebieg ekstrakcji. Pomiar: 521 powtórek

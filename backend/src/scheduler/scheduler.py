@@ -341,14 +341,14 @@ def start_scheduler():
     # 22.08.2026: przez gminę przeszła nawałnica, Energa zgłosiła wyłączenia
     # w trzech sołectwach, mieszkaniec zgłosił brak wody — a strona milczała,
     # bo Facebooka poza profilem gminy czytamy raz na dobę (Apify kosztuje).
-    # Ten job nie scrapuje: pyta co pół godziny, czy dzień jest zwyczajny,
-    # i dopiero gdy nie jest, sięga po płatne źródła. Hamulce (odstęp 2 h,
-    # godziny 6–22, próg dwóch wyłączeń w gminie) — `services/storm_policy.py`.
+    # Ten job sprawdza, czy dzień jest zwyczajny (IMGW, Energa, wypadek w gminie),
+    # a gdy nie jest — PYTA redakcję na Telegramie. Płatne źródła dopiero po
+    # zgodzie (`services/storm_alerts.py`); odstęp i godziny — `storm_policy.py`.
     scheduler.add_job(
         func=run_storm_watch_job,
-        trigger=IntervalTrigger(minutes=30),
+        trigger=IntervalTrigger(minutes=10),
         id='storm_watch',
-        name='Wartownik sztormowy (FB poza rozkładem przy awariach)',
+        name='Wartownik sztormowy (pyta na Telegramie, FB po zgodzie)',
         replace_existing=True
     )
 

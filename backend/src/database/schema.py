@@ -458,6 +458,31 @@ class RoadReport(SQLModel, table=True):
     last_seen_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class StormAlert(SQLModel, table=True):
+    """
+    Pytanie do redakcji o tryb sztormowy (2026-12-18) — `services/storm_alerts.py`.
+
+    `pending` czeka na decyzję z Telegramu, `approved` otwiera płatne przebiegi
+    w oknie `run_from`–`run_until`, `rejected` — cisza, `expired` — po zdarzeniu.
+    """
+    __tablename__ = "storm_alerts"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    signal_key: str = Field(max_length=200, unique=True)
+    kind: str = Field(max_length=10)          # imgw | energa | wypadek
+    label: str = Field(max_length=200)
+    detail: Optional[str] = None
+    starts_at: Optional[datetime] = None
+    ends_at: Optional[datetime] = None
+    status: str = Field(max_length=10)
+    review_token: Optional[str] = Field(default=None, max_length=64, unique=True)
+    notified_at: Optional[datetime] = None
+    decided_at: Optional[datetime] = None
+    run_from: Optional[datetime] = None
+    run_until: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 # Legacy GUSStatistic model removed (2026-02-17)
 # Replaced by: GUSGminaStats, GUSNationalAverages, GUSDataRefreshLog
 # See: backend/src/api/endpoints/gus.py for new database-first architecture
