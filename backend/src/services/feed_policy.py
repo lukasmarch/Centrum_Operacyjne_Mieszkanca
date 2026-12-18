@@ -43,7 +43,7 @@ from src.services.time_span import (
     when_label,
 )
 from src.services.weather_alert import expired as weather_alert_expired
-from src.services.weather_alert import is_weather_alert
+from src.services.weather_alert import is_severe, is_weather_alert
 
 # Rozpad połowiczny świeżości: po 18 h wpis waży połowę tego, co świeży
 FRESHNESS_HALFLIFE_H = 18.0
@@ -1237,7 +1237,15 @@ def is_pinned_alert(
     # trafia do feedu od razu. `weather_alert` zna ważność wpisu (godziny z
     # komunikatu IMGW, w ostateczności DEFAULT_VALIDITY_H), więc alert schodzi
     # z góry sam, gdy przestaje obowiązywać.
+    #
+    # Od 18.12.2026 na górze stoją tylko ostrzeżenia MOCNE i SPRAWDZONE
+    # (`weather_alert.is_severe`): kanał IMGW, odpowiedni stopień, pewność ≥ 80%.
+    # Mgła 1. stopnia i przedruki z Facebooka zostają zwykłymi wpisami.
     if is_weather_alert(title, content):
+        if not is_severe(title, content) or event_at is None:
+            return False
+        if (event_at - now).total_seconds() / 3600 > PIN_LOOKAHEAD_H:
+            return False
         return not weather_alert_expired(title, content, published_at, event_until, now)
 
     if not category or "awari" not in category.lower():

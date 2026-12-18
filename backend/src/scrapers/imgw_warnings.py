@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.database.schema import Article
 from src.scrapers.base import BaseScraper
 from src.services.time_span import to_local, to_utc
+from src.services.weather_alert import level_of
 
 API_URL = "https://danepubliczne.imgw.pl/api/data/warningsmeteo"
 
@@ -187,6 +188,17 @@ class ImgwWarningsScraper(BaseScraper):
                 )
                 article["external_id"] = previous.external_id
                 article["url"] = previous.url
+
+        # Wyższy stopień tego samego ostrzeżenia ma prawo do drugiego powiadomienia
+        for article in articles:
+            current = (await session.execute(
+                select(Article.title).where(Article.external_id == article["external_id"])
+            )).scalar_one_or_none()
+            if current and level_of(article["title"]) > level_of(current):
+                await session.execute(
+                    update(Article).where(Article.external_id == article["external_id"])
+                    .values(alert_pushed_at=None)
+                )
 
         saved = await super().save_to_db(articles, session)
 

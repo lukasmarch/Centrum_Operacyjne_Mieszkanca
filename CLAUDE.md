@@ -1442,7 +1442,7 @@ w feedzie, briefing, tryb sztormowy, agenci). Job `imgw_update` co 30 min.
 - **Odwołanie**: wpis obowiązujący, a nieobecny w UDANEJ odpowiedzi → `event_until = now`. Błąd API rzuca przed zapisem
 - ⚠️ `article_job` ma dla IMGW własną gałąź BEZ `filter_recent_articles` — upał ogłoszony 3 dni temu wciąż obowiązuje,
   a wycięty filtrem wpis zostałby uznany za odwołany
-- ⚠️ **Push NIE obejmuje pogody** (`alert_policy._INCIDENTS`: prąd, woda, gaz, pożar, wypadek) — osobna decyzja
+- Push pogodowy ma osobną bramkę (`weather_alert.push_due`, 18.12), nie `alert_policy._INCIDENTS`
 - `weather_alert._PHENOMENA` dostał „roztopy” i „szadź” (nazwy z katalogu IMGW)
 - Źródło = migracja DANYCH `add_imgw_source` — **KOD PRZED DANYMI** (wiersz bez kodu = „no scraper” o 6:00)
 - Test: `python -m scripts.test_imgw_warnings [--live]` (CI)
@@ -1460,6 +1460,19 @@ sześć dni przed odnowieniem. Pierwszy przebieg poszedł 27 h przed zapowiedzia
 - Zwykły rozkład FB to ~0,17 USD/dobę = ~5,1 USD/30 dni — **sam jest na styk limitu**; Syla (60% kosztu) zostaje
   bez zmian, bo daje najwięcej wiadomości (decyzja Łukasza 18.12)
 - Test: `python -m scripts.test_storm_alerts [--db]` (CI: 19 bez bazy, 32 z bazą)
+
+## Pogoda na pierwszym miejscu tylko mocna i sprawdzona (2026-12-18)
+**15.12 gołoledź przegrała nagłówek ze ścieżką o pszczołach** (ostrzeżenie dla powiatu ma lokalność 2, więc przegrywa
+z każdym wpisem z gminy), push nie poszedł, a z kolei górę feedu zajmowało KAŻDE ostrzeżenie, także mgła 1. stopnia.
+- `weather_alert.is_severe` — jedna reguła dla góry feedu, nagłówka i pusha: wpis z **kanału IMGW** (przedruk z Facebooka
+  nie), pewność **≥ 80%**, stopień: marznące opady/gołoledź od 1; mgła, szadź, przymrozki, mróz, upał, roztopy od 3;
+  reszta (deszcz, śnieg, zawieje, burze, wiatr, oblodzenie) od 2. Słabsze zostają zwykłym wpisem
+- Nagłówek: tylko w dniu zjawiska, priorytet 5 — za trwającą awarią w gminie (0). Powtórką jest wyłącznie TO SAMO
+  ostrzeżenie (po ID; tytuły IMGW są niemal identyczne, sygnatura słów by je skleiła)
+- Push: do 12 h przed, 7–21 (3. stopień zawsze), do wszystkich, z „powiat działdowski”. Drugi tylko przy wyższym
+  stopniu — `imgw_warnings.save_to_db` zdejmuje wtedy `alert_pushed_at`
+- ⚠️ Reguła czyta tytuł składany przez `warning_to_article` — zmiana formatu tytułu wyłączy ją (łapie to test)
+- Test: `python -m scripts.test_weather_severity [--db]` (`--db` tylko na bazie tymczasowej; oba w CI)
 
 ## TODO (Kolejne priorytety)
 - [x] ~~Usunąć `idx_event_unique`~~ ✅ 3.09 `drop_event_text_unique` (prod). Był reliktem
@@ -1583,4 +1596,4 @@ develop  # nieaktywna
 - Swagger: http://localhost:8000/docs
 
 ---
-*Ostatnia aktualizacja: 2026-11-12*
+*Ostatnia aktualizacja: 2026-12-18*

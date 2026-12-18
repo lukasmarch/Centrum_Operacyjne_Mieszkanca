@@ -19,7 +19,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Optional
 
-from src.services.time_span import flat as _flat, parse_span
+from src.services.time_span import flat as _flat, parse_span, to_local
 
 # Ostrzeżenie bez czytelnego terminu ważności. IMGW wydaje je na kilkanaście
 # godzin; doba to już relacja, nie ostrzeżenie.
@@ -120,3 +120,83 @@ def expired(
         return False
 
     return now - end > timedelta(hours=KEEP_AFTER_END_H)
+
+
+# --- waga: co wolno postawić na pierwszym miejscu (18.12.2026) ----------------
+#
+# Decyzja Łukasza: pogoda w nagłówku, na górze feedu i w pushu tylko wtedy, gdy
+# jest MOCNA i SPRAWDZONA — inaczej IMGW zajmie pierwsze miejsce tak, jak w sierpniu
+# zajmowała je Energa. „Sprawdzona” = wpis z kanału IMGW (nie przedruk z Facebooka)
+# z prawdopodobieństwem co najmniej `MIN_PROBABILITY`. Reszta zostaje zwykłym wpisem.
+
+MIN_PROBABILITY = 80
+PUSH_LEAD_H = 12            # push najwcześniej tyle godzin przed zjawiskiem
+PUSH_HOURS = (7, 21)        # lokalnie; 3. stopień budzi o każdej porze
+
+# Tytuł składa `scrapers/imgw_warnings.warning_to_article` — to nasz własny format
+_OFFICIAL_RE = re.compile(
+    r"^Ostrzeżenie meteorologiczne IMGW (\d)\. stopnia: (.+?) — powiat działdowski$"
+)
+_PROBABILITY_RE = re.compile(r"prawdopodobieństwo (\d{1,3})\s*%")
+_LEVEL_RE = re.compile(r"(\d)\. stopnia")
+
+# Od którego stopnia zjawisko jest mocne. Pierwszy trafiony wzorzec wygrywa;
+# reszta katalogu (deszcz, śnieg, zawieje, burze, wiatr, oblodzenie) — od 2.
+_MIN_LEVEL = (
+    (re.compile(r"marznac\w*|gololedz\w*"), 1),
+    (re.compile(r"mgl\w*|szadz\w*|przymrozk\w*|mroz\w*|upal\w*|roztop\w*"), 3),
+)
+_DEFAULT_MIN_LEVEL = 2
+
+
+def level_of(title: Optional[str]) -> int:
+    """Stopień ostrzeżenia z tytułu; 0, gdy go nie ma."""
+    match = _LEVEL_RE.search(title or "")
+    return int(match.group(1)) if match else 0
+
+
+def phenomenon_of(title: Optional[str]) -> Optional[str]:
+    """Nazwa zjawiska, gdy to wpis z kanału IMGW; inaczej None."""
+    match = _OFFICIAL_RE.match((title or "").strip())
+    return match.group(2) if match else None
+
+
+def is_severe(title: Optional[str], content: Optional[str]) -> bool:
+    """Czy ostrzeżenie jest mocne i sprawdzone — bez pytania o czas."""
+    name = phenomenon_of(title)
+    if name is None:
+        return False
+    probability = _PROBABILITY_RE.search(content or "")
+    if probability is None or int(probability.group(1)) < MIN_PROBABILITY:
+        return False
+    flat = _flat(name)
+    needed = next((level for pattern, level in _MIN_LEVEL if pattern.search(flat)), _DEFAULT_MIN_LEVEL)
+    return level_of(title) >= needed
+
+
+def severe_today(
+    title: Optional[str],
+    content: Optional[str],
+    event_at: Optional[datetime],
+    event_until: Optional[datetime],
+    now: datetime,
+) -> bool:
+    """Mocne ostrzeżenie, które trwa albo zaczyna się DZIŚ (doba lokalna) — kandydat na nagłówek."""
+    if event_at is None or event_until is None or event_until <= now:
+        return False
+    return to_local(event_at).date() <= to_local(now).date() and is_severe(title, content)
+
+
+def push_due(
+    title: Optional[str],
+    content: Optional[str],
+    event_at: Optional[datetime],
+    event_until: Optional[datetime],
+    now: datetime,
+) -> bool:
+    """Czy o tym ostrzeżeniu wolno teraz powiadomić telefon."""
+    if event_at is None or event_until is None or event_until <= now:
+        return False
+    if event_at - now > timedelta(hours=PUSH_LEAD_H) or not is_severe(title, content):
+        return False
+    return level_of(title) >= 3 or PUSH_HOURS[0] <= to_local(now).hour < PUSH_HOURS[1]

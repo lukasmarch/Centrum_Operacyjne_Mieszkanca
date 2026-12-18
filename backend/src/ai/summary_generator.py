@@ -90,6 +90,7 @@ class RecentHeadline:
     signature: frozenset
     article_id: Optional[int] = None
     key: Optional[object] = None  # feed_policy.StoryKey, gdy wpis jeszcze istnieje
+    title: Optional[str] = None
 
 
 def _article_body(article) -> str:
@@ -820,7 +821,9 @@ class SummaryGenerator:
             if not cited:
                 continue
             signature = topic_signature(cited[0].get("title"))
-            topics.append(RecentHeadline(signature=signature, article_id=cited[0].get("id")))
+            topics.append(RecentHeadline(
+                signature=signature, article_id=cited[0].get("id"), title=cited[0].get("title"),
+            ))
             if cited[0].get("id"):
                 cited_ids[cited[0]["id"]] = None
 
@@ -847,6 +850,16 @@ class SummaryGenerator:
         """
         if not recent_topics:
             return False
+        # Tytuły IMGW różnią się tylko zjawiskiem i stopniem, więc sygnatura słów
+        # uznałaby gołoledź z piątku za powtórkę gołoledzi ze środy. Tu powtórką
+        # jest wyłącznie TO SAMO ostrzeżenie, o ile nie podniesiono stopnia.
+        if weather_alert.phenomenon_of(article.title):
+            level = weather_alert.level_of(article.title)
+            return any(
+                isinstance(seen, RecentHeadline) and seen.article_id == article.id
+                and level <= (weather_alert.level_of(seen.title) or level)
+                for seen in recent_topics
+            )
         signature = topic_signature(article.title)
         key = None
         for seen in recent_topics:
@@ -972,6 +985,15 @@ class SummaryGenerator:
     # remis z Kulturą — koncertowi sprzed dwóch godzin.
     PLANNED_OUTAGE_PRIORITY = 65
 
+    # Mocne ostrzeżenie IMGW na dziś: za trwającą awarią w gminie (0), przed resztą
+    SEVERE_WEATHER_PRIORITY = 5
+
+    @staticmethod
+    def _severe_weather_today(article, now: datetime) -> bool:
+        return weather_alert.severe_today(
+            article.title, article.content, article.event_at, article.event_until, now
+        )
+
     def _headline_priority(self, category: str, article, now: datetime) -> int:
         """
         Waga kategorii przy wyborze nagłówka.
@@ -982,6 +1004,11 @@ class SummaryGenerator:
         28 i 29.07.2026 briefing otworzył się wyłączeniem prądu zaplanowanym
         dopiero na 7 sierpnia, choć w gminie działo się w tym czasie co innego.
         """
+        # Przed kategorią: AI nazywa ostrzeżenia raz „Awarią”, raz „Bezpieczeństwem”
+        if weather_alert.phenomenon_of(article.title):
+            return (self.SEVERE_WEATHER_PRIORITY if self._severe_weather_today(article, now)
+                    else self.DISTANT_ALERT_PRIORITY)
+
         priority = self.CATEGORY_PRIORITY.get(category, self.UNKNOWN_CATEGORY_PRIORITY)
         if priority != self.CATEGORY_PRIORITY["Awaria"]:
             return priority
@@ -1158,7 +1185,10 @@ class SummaryGenerator:
                     article.event_at, article.event_until, now
                 ) == "ended"
                 key = (
-                    0 if self._is_local(article) else 1,
+                    # Ostrzeżenie dla powiatu ma lokalność 2, więc 15.12.2026 gołoledź
+                    # przegrała ze ścieżką edukacyjną o pszczołach. Mocne i na dziś
+                    # dotyczy gminy tak samo jak awaria w niej.
+                    0 if self._is_local(article) or self._severe_weather_today(article, now) else 1,
                     1 if ended else 0,
                     1 if far else 0,
                     1 if over else 0,
@@ -1310,6 +1340,14 @@ class SummaryGenerator:
                 f"   ZASADA: Headline MUSI być o tym artykule. cited_article_ids[0] MUSI = {top_article.id}.",
                 "   ZASADA: Słowa „dziś”/„jutro” WYŁĄCZNIE zgodnie z polem „Kiedy”. "
                 "Zdarzenie z innego dnia opisz datą i dniem tygodnia.",
+            ]
+            if weather_alert.phenomenon_of(top_article.title):
+                lines.append(
+                    "   ZASADA: To oficjalne ostrzeżenie IMGW dla POWIATU działdowskiego. "
+                    "Napisz „powiat działdowski”, nie „w Rybnie”; podaj zjawisko i godziny. "
+                    "Nie wyolbrzymiaj i nie dopisuj skutków, których nie ma w treści."
+                )
+            lines += [
                 "=" * 80,
                 "",
             ]

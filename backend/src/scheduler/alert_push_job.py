@@ -41,7 +41,7 @@ from sqlmodel import select
 
 from src.config import settings
 from src.database.schema import Article
-from src.services import alert_policy, feed_policy
+from src.services import alert_policy, feed_policy, weather_alert
 from src.services.push_service import push_service
 from src.utils.logger import setup_logger
 
@@ -96,6 +96,13 @@ def _compose(article: Article, alert: alert_policy.Alert) -> Tuple[str, str]:
     headline = (article.display_title or article.title or "").strip()
     body = f"{when} · {headline}" if when else headline
     return title, body[:180]
+
+
+def _compose_weather(article: Article) -> Tuple[str, str]:
+    """IMGW ostrzega dla powiatu — i tak to nazywamy, nie „w Rybnie”."""
+    title = f"Ostrzeżenie IMGW: {weather_alert.phenomenon_of(article.title)}"
+    when = _format_when(article.event_at, article.event_until)
+    return title, f"{when} · powiat działdowski · {weather_alert.level_of(article.title)}. stopień"
 
 
 async def _candidates(session: AsyncSession, now: datetime) -> List[Article]:
@@ -173,35 +180,44 @@ async def run_alert_push_async():
                 if sent_total >= MAX_ALERTS_PER_RUN:
                     break
 
-                alert = alert_policy.evaluate(
-                    title=article.title,
-                    content=article.content or article.summary,
-                    published_at=article.published_at,
-                    scraped_at=article.scraped_at,
-                    event_at=article.event_at,
-                    event_until=article.event_until,
-                    now=now,
-                )
-                if alert is None:
-                    continue
-
-                # Ten sam komunikat z dwóch źródeł = jedno powiadomienie.
-                # Wpis i tak dostaje znacznik: inaczej wracałby do oceny co
-                # kwadrans, dopóki termin zdarzenia nie minie.
-                sig = _signature(article)
-                if sig and any(
-                    alert_policy.same_incident(sig, seen) for seen in announced
+                # Pogoda ma osobną bramkę: w komunikacie IMGW nie pada nazwa wsi,
+                # a o wadze rozstrzyga stopień i pewność (`weather_alert.push_due`)
+                if weather_alert.push_due(
+                    article.title, article.content, article.event_at, article.event_until, now
                 ):
-                    article.alert_pushed_at = datetime.utcnow()
-                    session.add(article)
-                    await session.commit()
-                    logger.info(
-                        f"Pominięto powtórkę art={article.id} "
-                        f"[{alert.kind}] — to samo zdarzenie już wysłane"
+                    kind, places, sig = "pogoda", None, None
+                    title, body = _compose_weather(article)
+                else:
+                    alert = alert_policy.evaluate(
+                        title=article.title,
+                        content=article.content or article.summary,
+                        published_at=article.published_at,
+                        scraped_at=article.scraped_at,
+                        event_at=article.event_at,
+                        event_until=article.event_until,
+                        now=now,
                     )
-                    continue
+                    if alert is None:
+                        continue
 
-                title, body = _compose(article, alert)
+                    # Ten sam komunikat z dwóch źródeł = jedno powiadomienie.
+                    # Wpis i tak dostaje znacznik: inaczej wracałby do oceny co
+                    # kwadrans, dopóki termin zdarzenia nie minie.
+                    sig = _signature(article)
+                    if sig and any(
+                        alert_policy.same_incident(sig, seen) for seen in announced
+                    ):
+                        article.alert_pushed_at = datetime.utcnow()
+                        session.add(article)
+                        await session.commit()
+                        logger.info(
+                            f"Pominięto powtórkę art={article.id} "
+                            f"[{alert.kind}] — to samo zdarzenie już wysłane"
+                        )
+                        continue
+
+                    title, body = _compose(article, alert)
+                    kind, places = alert.kind, alert.places
 
                 # Znacznik PRZED wysyłką: przy błędzie sieci w połowie pętli
                 # wolimy stracić jedno powiadomienie niż wysłać je dwa razy.
@@ -216,13 +232,13 @@ async def run_alert_push_async():
                     body=body,
                     url="/",
                     icon="/icon-192.png",
-                    places=alert.places,
+                    places=places,
                 )
                 if sig:
                     announced.add(sig)
                 sent_total += 1
                 logger.info(
-                    f"Alert [{alert.kind}] art={article.id} → {recipients} urządzeń | "
+                    f"Alert [{kind}] art={article.id} → {recipients} urządzeń | "
                     f"{title} | {body}"
                 )
 
