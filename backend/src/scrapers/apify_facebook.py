@@ -189,16 +189,17 @@ class ApifyFacebookScraper(BaseScraper):
             self.logger.info(f"Fetching posts newer than: {since_date}")
 
             # Uruchom actor
-            async with httpx.AsyncClient(timeout=300) as client:
+            # Klucz w NAGŁÓWKU, nigdy w adresie: httpx wkleja adres do treści wyjątku,
+            # a ta idzie do logu, `sources.last_error` i na Telegram (18.12.2026)
+            headers = {"Authorization": f"Bearer {self.apify_api_key}"}
+            async with httpx.AsyncClient(timeout=300, headers=headers) as client:
                 # POST /v2/acts/{actorId}/runs
                 run_url = f"https://api.apify.com/v2/acts/{self.actor_id}/runs"
-                params = {"token": self.apify_api_key}
 
                 self.logger.info(f"Running Apify actor: {self.actor_id}")
                 response = await client.post(
                     run_url,
                     json=actor_input,
-                    params=params
                 )
                 response.raise_for_status()
                 run_data = response.json()
@@ -219,7 +220,7 @@ class ApifyFacebookScraper(BaseScraper):
 
                     # GET /v2/actor-runs/{runId}
                     status_url = f"https://api.apify.com/v2/actor-runs/{run_id}"
-                    status_response = await client.get(status_url, params=params)
+                    status_response = await client.get(status_url)
                     status_response.raise_for_status()
                     status_data = status_response.json()
 
@@ -235,7 +236,7 @@ class ApifyFacebookScraper(BaseScraper):
                 # Pobierz wyniki
                 # GET /v2/actor-runs/{runId}/dataset/items
                 dataset_url = f"https://api.apify.com/v2/actor-runs/{run_id}/dataset/items"
-                dataset_response = await client.get(dataset_url, params=params)
+                dataset_response = await client.get(dataset_url)
                 dataset_response.raise_for_status()
                 items = dataset_response.json()
 

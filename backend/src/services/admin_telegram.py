@@ -13,6 +13,7 @@ from typing import List, Optional, Tuple
 
 from src.config import settings
 from src.utils.logger import setup_logger
+from src.utils.redact import redact
 
 logger = setup_logger("AdminTelegram")
 
@@ -32,7 +33,7 @@ def send_admin_telegram(text: str, buttons: Optional[List[Tuple[str, str]]] = No
         import httpx
 
         # Bez parse_mode: treść bywa z wyjątku i potrafi mieć niedomknięte * albo _.
-        payload = {"chat_id": chat, "text": text, "disable_web_page_preview": True}
+        payload = {"chat_id": chat, "text": redact(text), "disable_web_page_preview": True}
         if buttons:
             if all(_is_public_url(url) for _label, url in buttons):
                 payload["reply_markup"] = {"inline_keyboard": [[

@@ -106,11 +106,64 @@ def section_apify() -> None:
     check("dataset nie-lista — bez orzeczenia", dataset_error({"posts": []}) is None)
 
 
+def section_secrets() -> None:
+    print("\n5️⃣  Klucz API nie trafia do bazy, logu ani na Telegram (18.12.2026)")
+    import logging
+
+    import httpx
+
+    from src.scrapers import apify_facebook
+    from src.utils.logger import RedactingFormatter
+    from src.utils.redact import redact
+
+    key = "apify_api_" + "Abc123" * 6
+    url = f"https://api.apify.com/v2/acts/x/runs?token={key}"
+    # Prawdziwy komunikat, który 18.12 leżał w sources.last_error
+    error = f"Client error '403 Forbidden' for url '{url}'"
+    clean = redact(error)
+    check("klucz wycięty, przyczyna została", key not in clean and "403 Forbidden" in clean, clean)
+    check("alarm o źródle bez klucza", key not in sh.alert_text([("FB", sh.FAILED, error)]))
+    record = logging.LogRecord("t", logging.ERROR, "", 0, "%s", (error,), None)
+    check("log bez klucza", key not in RedactingFormatter("%(message)s").format(record))
+    for label, text in (
+        ("OpenWeather", "https://x/data?lat=53&appid=0123456789abcdef0123&units=metric"),
+        ("Telegram", "https://api.telegram.org/bot123456789:AAabcdefghijklmnopqrstuvwxyz012/sendMessage"),
+        ("Bearer", "Authorization: Bearer abcdefghijklmnop1234"),
+    ):
+        out = redact(text)
+        check(f"{label} bez sekretu", "***" in out and "0123456789abcdef" not in out
+              and "AAabc" not in out and "abcdefghijklmnop1234" not in out, out)
+    plain = "Timeout on attempt 2: brak odpowiedzi w 60 s (https://bip.gminarybno.pl/112/?start=10)"
+    check("zwykły komunikat bez zmian", redact(plain) == plain)
+
+    # Scraper: klucz w nagłówku, adres czysty — sprawdzone na żądaniu, nie w kodzie
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(403, request=request)
+    scraper = apify_facebook.ApifyFacebookScraper(
+        source_id=1, config={"facebook_page_url": "https://www.facebook.com/rybno/", "apify_api_key": key})
+    scraper.apify_api_key = key  # lokalny .env ma pierwszeństwo przed configiem
+    real = httpx.AsyncClient
+    httpx.AsyncClient = lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+    try:
+        asyncio.run(scraper.fetch("https://www.facebook.com/rybno/"))
+        check("403 z Apify rzuca wyjątek", False)
+    except Exception as exc:
+        check("wyjątek Apify nie niesie klucza", "403" in str(exc) and key not in str(exc))
+    finally:
+        httpx.AsyncClient = real
+    check("klucz w nagłówku, nie w adresie", len(seen) == 1 and key not in str(seen[0].url)
+          and seen[0].headers.get("authorization") == f"Bearer {key}")
+
+
 if __name__ == "__main__":
     section_transitions()
     section_rss()
     section_bip()
     section_apify()
+    section_secrets()
     failed = results.count(False)
     print(f"\n{'✅' if not failed else '❌'} {len(results) - failed}/{len(results)} sprawdzeń")
     sys.exit(1 if failed else 0)

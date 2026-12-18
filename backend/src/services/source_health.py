@@ -21,6 +21,7 @@ from typing import Optional
 from sqlalchemy import update
 
 from src.database.schema import Source
+from src.utils.redact import redact
 
 FAILED = "failed"
 RECOVERED = "recovered"
@@ -54,7 +55,7 @@ async def record(session, source: dict, ok: bool, error: Optional[str] = None,
     if ok:
         values["last_success_at"] = now
     else:
-        values["last_error"] = (error or "nieznany błąd")[:300]
+        values["last_error"] = redact(error or "nieznany błąd")[:300]
         values["last_error_at"] = now
     await session.execute(update(Source).where(Source.id == source["id"]).values(**values))
     await session.commit()
@@ -70,7 +71,7 @@ def alert_text(changes: list[tuple[str, str, Optional[str]]]) -> Optional[str]:
     lines = []
     if failed:
         lines.append("🔴 Źródła przestały odpowiadać:")
-        lines += [f"• {n} — {(e or '')[:120]}" for n, e in failed]
+        lines += [f"• {n} — {redact(e)[:120]}" for n, e in failed]
     if recovered:
         lines.append("🟢 Źródła znów odpowiadają:")
         lines += [f"• {n}" for n in recovered]

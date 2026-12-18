@@ -85,7 +85,9 @@ def _send_admin_alert(job_id: str, exception: Exception, traceback_str: str) -> 
             _alert_last_sent[job_id] = now
 
         exc_type = type(exception).__name__
-        exc_message = str(exception)
+        from src.utils.redact import redact
+        exc_message = redact(exception)
+        traceback_str = redact(traceback_str)
 
         # Telegram NIEZALEŻNIE od poczty (audyt 11.10.2026, F-020): alarm szedł
         # wyłącznie przez Resend, więc awaria poczty (31.08) albo jobu wysyłki

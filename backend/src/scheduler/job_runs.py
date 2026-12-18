@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Optional
 
 from src.utils.logger import setup_logger
+from src.utils.redact import redact
 
 logger = setup_logger("JobRuns")
 
@@ -92,7 +93,7 @@ def record_finished(job_id: str, scheduled_for: Optional[datetime], error: Optio
         "WHERE id = (SELECT id FROM job_runs WHERE job_id = :job_id AND status = 'running' "
         "AND scheduled_for IS NOT DISTINCT FROM :scheduled_for ORDER BY id DESC LIMIT 1)",
         {"job_id": job_id, "scheduled_for": to_naive_utc(scheduled_for), "now": datetime.utcnow(),
-         "status": "error" if error else "ok", "error": (error or None) and error[:500]},
+         "status": "error" if error else "ok", "error": redact(error)[:500] or None},
     )
 
 
