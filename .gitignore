@@ -100,6 +100,9 @@ backend/uploads/
 # Zdjęcia pism od sołtysów — prywatne, poza publicznym /uploads
 backend/private_uploads/
 backend/data/council/*.mp3
+# Surowy tekst z sesji Rady (transkrypt, automatyczny skrót z cytatami) zostaje lokalnie
+backend/data/council/*transcript*
+backend/data/council/*.skrot.md
 
 # Narzędzia projektowe Impeccable (mocki, critique, przeglądy) — tylko lokalnie, nie na produkcji
 .impeccable/
