@@ -2054,6 +2054,48 @@ ALTER SEQUENCE public.sources_id_seq OWNED BY public.sources.id;
 
 
 --
+-- Name: storm_alerts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.storm_alerts (
+    id integer NOT NULL,
+    signal_key character varying(200) NOT NULL,
+    kind character varying(10) NOT NULL,
+    label character varying(200) NOT NULL,
+    detail text,
+    starts_at timestamp without time zone,
+    ends_at timestamp without time zone,
+    status character varying(10) NOT NULL,
+    review_token character varying(64),
+    notified_at timestamp without time zone,
+    decided_at timestamp without time zone,
+    run_from timestamp without time zone,
+    run_until timestamp without time zone,
+    created_at timestamp without time zone DEFAULT (now() AT TIME ZONE 'utc'::text) NOT NULL
+);
+
+
+--
+-- Name: storm_alerts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.storm_alerts_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: storm_alerts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.storm_alerts_id_seq OWNED BY public.storm_alerts.id;
+
+
+--
 -- Name: subscriptions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2638,6 +2680,13 @@ ALTER TABLE ONLY public.solectwo_posts ALTER COLUMN id SET DEFAULT nextval('publ
 --
 
 ALTER TABLE ONLY public.sources ALTER COLUMN id SET DEFAULT nextval('public.sources_id_seq'::regclass);
+
+
+--
+-- Name: storm_alerts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.storm_alerts ALTER COLUMN id SET DEFAULT nextval('public.storm_alerts_id_seq'::regclass);
 
 
 --
@@ -3235,6 +3284,30 @@ ALTER TABLE ONLY public.sources
 
 
 --
+-- Name: storm_alerts storm_alerts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.storm_alerts
+    ADD CONSTRAINT storm_alerts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: storm_alerts storm_alerts_review_token_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.storm_alerts
+    ADD CONSTRAINT storm_alerts_review_token_key UNIQUE (review_token);
+
+
+--
+-- Name: storm_alerts storm_alerts_signal_key_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.storm_alerts
+    ADD CONSTRAINT storm_alerts_signal_key_key UNIQUE (signal_key);
+
+
+--
 -- Name: subscriptions subscriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3689,6 +3762,13 @@ CREATE INDEX idx_solectwo_posts_status ON public.solectwo_posts USING btree (sta
 --
 
 CREATE INDEX idx_solectwo_posts_user ON public.solectwo_posts USING btree (user_id);
+
+
+--
+-- Name: idx_storm_alerts_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_storm_alerts_status ON public.storm_alerts USING btree (status);
 
 
 --
